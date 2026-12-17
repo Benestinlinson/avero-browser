@@ -18,9 +18,9 @@ jobs:
 
       - name: Extract AVERO project
         run: |
-          mkdir avero-project
-          unzip avero-phase1-reviewed.zip -d avero-project
-          find avero-project -maxdepth 3 -type f | head -80
+          mkdir -p avero-project
+          unzip -o avero-phase1-reviewed.zip -d avero-project
+          find avero-project -maxdepth 4 -type f | head -80
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -33,21 +33,25 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-  with:
-    cmdline-tools-version: 12266719
-    accept-android-sdk-licenses: true
-    log-accepted-android-sdk-licenses: true
+        with:
+          cmdline-tools-version: 12266719
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
 
-- name: Accept Android SDK licenses
-  run: yes | sdkmanager --licenses
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
 
       - name: Build AVERO debug APK
         run: |
           PROJECT_DIR=$(find avero-project -name settings.gradle.kts -printf '%h\n' | head -1)
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Could not find settings.gradle.kts"
+            echo "ERROR: Could not find settings.gradle.kts"
             exit 1
           fi
+
+          echo "Building project in: $PROJECT_DIR"
           cd "$PROJECT_DIR"
           gradle assembleDebug
 
