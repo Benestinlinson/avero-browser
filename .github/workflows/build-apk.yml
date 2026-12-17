@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p avero-project
           unzip -o avero-phase1-reviewed.zip -d avero-project
-          find avero-project -maxdepth 4 -type f | head -80
+          find avero-project -maxdepth 5 -type f | head -100
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -35,12 +35,12 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 12266719
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: true
+          accept-android-sdk-licenses: false
 
       - name: Accept Android SDK licenses
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
+          set +o pipefail
+          yes | sdkmanager --licenses
 
       - name: Build AVERO debug APK
         run: |
