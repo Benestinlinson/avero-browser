@@ -36,6 +36,10 @@ jobs:
         with:
           cmdline-tools-version: 12266719
           accept-android-sdk-licenses: false
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Accept Android SDK licenses
         run: |
