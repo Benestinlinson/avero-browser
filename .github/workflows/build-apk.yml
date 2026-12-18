@@ -30,35 +30,76 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 12266719
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-          packages: ''
-
-      - name: Install Android SDK packages
+      - name: Prepare Android SDK
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install \
+
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+
+          SDK="/usr/local/lib/android/sdk"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -f "$SDKMANAGER" ]; then
+            echo "Android SDK manager was not found."
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Verify AVERO project
+      - name: Find AVERO project folder
         shell: bash
         run: |
           set -euo pipefail
-          echo "Checking project files..."
-          test -f settings.gradle.kts
-          test -f app/build.gradle.kts
-          test -f app/src/main/AndroidManifest.xml
+
+          echo "Searching repository for AVERO project..."
+
+          SETTINGS="$(find . \
+            -type f \
+            -name settings.gradle.kts \
+            -not -path './.git/*' \
+            -not -path '*/.gradle/*' \
+            -print -quit)"
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle.kts was not found."
+            echo "Repository contents:"
+            find . -maxdepth 4 -type f | sort | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS")"
+
+          echo "Detected project folder: $PROJECT_DIR"
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: app/build.gradle.kts is missing."
+            find "$PROJECT_DIR" -maxdepth 4 -type f | sort
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml" ]; then
+            echo "ERROR: AndroidManifest.xml is missing."
+            find "$PROJECT_DIR" -maxdepth 5 -type f | sort
+            exit 1
+          fi
+
           echo "AVERO project structure verified."
+          echo "AVERO_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build AVERO Debug APK
         shell: bash
+        working-directory: ${{ env.AVERO_PROJECT_DIR }}
         run: |
           set -euo pipefail
           gradle --no-daemon assembleDebug --stacktrace
@@ -67,5 +108,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: avero-phase2a-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.AVERO_PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
