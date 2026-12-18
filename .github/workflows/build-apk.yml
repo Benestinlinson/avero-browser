@@ -35,20 +35,17 @@ jobs:
         run: |
           set -euo pipefail
 
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-
           SDK="/usr/local/lib/android/sdk"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
           SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
 
           if [ ! -f "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "$SDK/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           fi
 
-          if [ -z "$SDKMANAGER" ] || [ ! -f "$SDKMANAGER" ]; then
-            echo "Android SDK manager was not found."
-            exit 1
-          fi
+          test -f "$SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
 
@@ -57,56 +54,71 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Find AVERO project folder
+      - name: Extract AVERO project ZIP
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Searching repository for AVERO project..."
+          ZIP="$GITHUB_WORKSPACE/avero-phase2a-interface-redesign-root.zip"
+          DEST="$RUNNER_TEMP/avero-project"
 
-          SETTINGS="$(find . \
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: AVERO project ZIP is missing."
+            echo "Files in repository:"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          mkdir -p "$DEST"
+          unzip -q "$ZIP" -d "$DEST"
+
+          echo "ZIP extracted successfully."
+          echo "Extracted files:"
+          find "$DEST" -maxdepth 4 -type f | head -100
+
+      - name: Locate and verify Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ROOT="$RUNNER_TEMP/avero-project"
+
+          SETTINGS="$(find "$ROOT" \
             -type f \
             -name settings.gradle.kts \
-            -not -path './.git/*' \
-            -not -path '*/.gradle/*' \
             -print -quit)"
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle.kts was not found."
-            echo "Repository contents:"
-            find . -maxdepth 4 -type f | sort | head -200
+            echo "ERROR: settings.gradle.kts not found inside ZIP."
+            find "$ROOT" -type f | head -200
             exit 1
           fi
 
           PROJECT_DIR="$(dirname "$SETTINGS")"
 
-          echo "Detected project folder: $PROJECT_DIR"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: app/build.gradle.kts is missing."
-            find "$PROJECT_DIR" -maxdepth 4 -type f | sort
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml" ]; then
-            echo "ERROR: AndroidManifest.xml is missing."
-            find "$PROJECT_DIR" -maxdepth 5 -type f | sort
-            exit 1
-          fi
-
-          echo "AVERO project structure verified."
+          echo "AVERO project verified at: $PROJECT_DIR"
           echo "AVERO_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build AVERO Debug APK
         shell: bash
-        working-directory: ${{ env.AVERO_PROJECT_DIR }}
         run: |
           set -euo pipefail
+
+          cd "$AVERO_PROJECT_DIR"
+
           gradle --no-daemon assembleDebug --stacktrace
+
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+
+          cp "$APK" "$GITHUB_WORKSPACE/avero-phase2a-debug.apk"
 
       - name: Upload AVERO APK
         uses: actions/upload-artifact@v4
         with:
           name: avero-phase2a-debug-apk
-          path: ${{ env.AVERO_PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: avero-phase2a-debug.apk
           if-no-files-found: error
