@@ -33,26 +33,37 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
+          cmdline-tools-version: 12266719
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
+          packages: ''
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
+          set -euo pipefail
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Verify project location
+      - name: Verify AVERO project
+        shell: bash
         run: |
+          set -euo pipefail
+          echo "Checking project files..."
           test -f settings.gradle.kts
           test -f app/build.gradle.kts
-          echo "AVERO project found at repository root."
+          test -f app/src/main/AndroidManifest.xml
+          echo "AVERO project structure verified."
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build AVERO Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon assembleDebug --stacktrace
 
-      - name: Upload AVERO Phase 2A APK
+      - name: Upload AVERO APK
         uses: actions/upload-artifact@v4
         with:
           name: avero-phase2a-debug-apk
